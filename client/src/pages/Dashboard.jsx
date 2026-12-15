@@ -7,20 +7,49 @@ import PageHeader from '../components/PageHeader';
 import StatCard from '../components/StatCard';
 import { GridSkeleton } from '../components/LoadingSkeleton';
 import EmptyState from '../components/EmptyState';
+import GettingStarted from '../components/GettingStarted';
 import { useAuth } from '../context/AuthContext';
 
 export default function Dashboard() {
   const { user } = useAuth();
   const [data, setData] = useState(null);
+  const [setupCounts, setSetupCounts] = useState({ timeSlots: 0, academicYears: 0 });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api
-      .get('/dashboard/summary')
-      .then((res) => setData(res.data.data))
+    Promise.all([
+      api.get('/dashboard/summary'),
+      api.get('/timeslots').catch(() => ({ data: { data: [] } })),
+      api.get('/academic-years').catch(() => ({ data: { data: [] } })),
+    ])
+      .then(([summaryRes, slotsRes, yearsRes]) => {
+        setData(summaryRes.data.data);
+        setSetupCounts({ timeSlots: slotsRes.data.data.length, academicYears: yearsRes.data.data.length });
+      })
       .catch(handleError)
       .finally(() => setLoading(false));
   }, []);
+
+  const steps =
+    user?.role === 'superadmin'
+      ? [
+          { label: 'Create a department', done: data?.departments > 0, to: '/departments' },
+          { label: 'Add classrooms', done: data?.classrooms > 0, to: '/classrooms' },
+          { label: 'Configure time slots', done: setupCounts.timeSlots > 0, to: '/time-slots' },
+          { label: 'Add an academic year', done: setupCounts.academicYears > 0, to: '/academic-years' },
+          { label: 'Add faculty', done: data?.faculty > 0, to: '/faculty' },
+          { label: 'Add subjects', done: data?.subjects > 0, to: '/subjects' },
+          { label: 'Create classes with subjects assigned', done: data?.classes > 0, to: '/classes' },
+          { label: 'Generate & publish a timetable', done: data?.publishedTimetables > 0, to: '/generate' },
+        ]
+      : user?.role === 'hod'
+        ? [
+            { label: 'Add faculty', done: data?.faculty > 0, to: '/faculty' },
+            { label: 'Add subjects', done: data?.subjects > 0, to: '/subjects' },
+            { label: 'Create classes with subjects assigned', done: data?.classes > 0, to: '/classes' },
+            { label: 'Generate & publish a timetable', done: data?.publishedTimetables > 0, to: '/generate' },
+          ]
+        : [];
 
   return (
     <div>
@@ -30,6 +59,8 @@ export default function Dashboard() {
         <GridSkeleton count={6} />
       ) : (
         <>
+          {steps.length > 0 && <GettingStarted steps={steps} />}
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             {user?.role === 'superadmin' && <StatCard label="Departments" value={data.departments} icon={Building2} accent="navy" />}
             <StatCard label="Faculty" value={data.faculty} icon={Users} accent="brand" />

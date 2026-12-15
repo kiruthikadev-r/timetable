@@ -182,26 +182,36 @@ const getByFaculty = asyncHandler(async (req, res) => {
   res.json({ success: true, data: published });
 });
 
+// Filtering "is this match archived?" AFTER fetching a single arbitrary match
+// (the old approach) is unsafe: findOne() can return an archived duplicate
+// while an active conflicting entry also exists elsewhere, silently passing
+// a real conflict. Scoping the query itself to only-active timetable IDs
+// rules that out regardless of how many archived duplicates have piled up.
 const conflictsForEntries = async (candidateEntries, excludeTimetableId) => {
+  const activeOtherTimetableIds = await Timetable.find({
+    _id: { $ne: excludeTimetableId },
+    status: { $ne: 'archived' },
+  }).distinct('_id');
+
   const conflicts = [];
   for (const e of candidateEntries) {
     const facultyClash = await TimetableEntry.findOne({
       _id: { $ne: e._id },
-      timetable: { $ne: excludeTimetableId },
+      timetable: { $in: activeOtherTimetableIds },
       day: e.day,
       timeSlot: e.timeSlot,
       faculty: e.faculty,
-    }).populate('timetable', 'status');
-    if (facultyClash && facultyClash.timetable?.status !== 'archived') conflicts.push({ type: 'faculty', entry: e });
+    });
+    if (facultyClash) conflicts.push({ type: 'faculty', entry: e });
 
     const roomClash = await TimetableEntry.findOne({
       _id: { $ne: e._id },
-      timetable: { $ne: excludeTimetableId },
+      timetable: { $in: activeOtherTimetableIds },
       day: e.day,
       timeSlot: e.timeSlot,
       classroom: e.classroom,
-    }).populate('timetable', 'status');
-    if (roomClash && roomClash.timetable?.status !== 'archived') conflicts.push({ type: 'classroom', entry: e });
+    });
+    if (roomClash) conflicts.push({ type: 'classroom', entry: e });
   }
   return conflicts;
 };
@@ -214,9 +224,12 @@ const updateEntry = asyncHandler(async (req, res) => {
   const { day, timeSlot, faculty, classroom, subject } = req.body;
   const updated = { ...entry.toObject(), day, timeSlot, faculty, classroom, subject };
 
+  // Scoped to this specific timetable instance, not `class: entry.class` —
+  // a class accumulates many archived timetable versions over repeated
+  // regenerations, and those old entries must never block a current edit.
   const clash = await TimetableEntry.findOne({
     _id: { $ne: entry._id },
-    class: entry.class,
+    timetable: entry.timetable,
     day: updated.day,
     timeSlot: updated.timeSlot,
   });
@@ -234,6 +247,43 @@ const updateEntry = asyncHandler(async (req, res) => {
   await logAction(req.user, 'edited a timetable session', 'TimetableEntry', entry._id, { department: entry.department });
 
   res.json({ success: true, data: entry });
+});
+
+// POST /api/timetables/entries/swap  body: { entryIdA, entryIdB }
+// Swaps the day/period of two sessions within the same timetable (used by the
+// grid's drag-and-drop) — keeps each session's own subject/faculty/room, just
+// trades their time slots, then re-validates both new positions for real
+// faculty/classroom conflicts against every OTHER active timetable.
+const swapEntries = asyncHandler(async (req, res) => {
+  const { entryIdA, entryIdB } = req.body;
+  if (!entryIdA || !entryIdB || entryIdA === entryIdB) throw new ApiError(400, 'Two different sessions are required to swap');
+
+  const [a, b] = await Promise.all([TimetableEntry.findById(entryIdA), TimetableEntry.findById(entryIdB)]);
+  if (!a || !b) throw new ApiError(404, 'Timetable entry not found');
+  if (String(a.timetable) !== String(b.timetable)) throw new ApiError(400, 'Can only swap sessions within the same timetable');
+
+  const candidateA = { ...a.toObject(), day: b.day, timeSlot: b.timeSlot };
+  const candidateB = { ...b.toObject(), day: a.day, timeSlot: a.timeSlot };
+
+  const clashes = await conflictsForEntries([candidateA, candidateB], a.timetable);
+  if (clashes.length) {
+    throw new ApiError(409, `Scheduling conflict: ${clashes[0].type} is already booked at that day/time`);
+  }
+
+  const aDay = a.day;
+  const aSlot = a.timeSlot;
+  a.day = b.day;
+  a.timeSlot = b.timeSlot;
+  b.day = aDay;
+  b.timeSlot = aSlot;
+  await a.save();
+  await b.save();
+  await a.populate(ENTRY_POPULATE);
+  await b.populate(ENTRY_POPULATE);
+
+  await logAction(req.user, 'swapped two timetable sessions', 'TimetableEntry', a._id, { department: a.department });
+
+  res.json({ success: true, data: { a, b } });
 });
 
 const deleteEntry = asyncHandler(async (req, res) => {
@@ -387,6 +437,7 @@ module.exports = {
   getOne,
   getByFaculty,
   updateEntry,
+  swapEntries,
   deleteEntry,
   submitForApproval,
   approve,

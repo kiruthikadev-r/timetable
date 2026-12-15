@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Download, Send, CheckCircle2, XCircle, Globe, Archive, RefreshCw, Trash2, ArrowLeft } from 'lucide-react';
+import { Download, Send, CheckCircle2, XCircle, Globe, Archive, RefreshCw, Trash2, ArrowLeft, Move } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { apiError } from '../api/axios';
 import { handleError, useAuth } from '../context/AuthContext';
@@ -32,6 +32,9 @@ export default function TimetableDetail() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectNote, setRejectNote] = useState('');
   const [confirmAction, setConfirmAction] = useState(null);
+  const [dragEntryId, setDragEntryId] = useState(null);
+  const [dropTarget, setDropTarget] = useState(null);
+  const [moving, setMoving] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -83,6 +86,56 @@ export default function TimetableDetail() {
       handleError(err);
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Lab/Practical sessions are scheduled as contiguous multi-period blocks;
+  // dragging just one half of a block (as source or as a swap target) would
+  // leave the other half stranded non-contiguously, so only single-period
+  // Theory sessions are draggable.
+  const isDraggable = (entry) => canManage && entry.subject.type === 'Theory';
+
+  const handleDragStart = (entry) => (e) => {
+    e.dataTransfer.effectAllowed = 'move';
+    setDragEntryId(entry._id);
+  };
+
+  const handleDrop = (day, slotId) => async (e) => {
+    e.preventDefault();
+    setDropTarget(null);
+    if (!dragEntryId) return;
+
+    const sourceEntry = entries.find((en) => en._id === dragEntryId);
+    setDragEntryId(null);
+    if (!sourceEntry) return;
+    if (sourceEntry.day === day && sourceEntry.timeSlot._id === slotId) return;
+
+    const targetEntry = gridMap.get(`${day}|${slotId}`);
+    if (targetEntry && !isDraggable(targetEntry)) {
+      toast.error('Lab/Practical blocks can only be edited via the edit dialog');
+      return;
+    }
+
+    setMoving(true);
+    try {
+      if (targetEntry) {
+        await api.post('/timetables/entries/swap', { entryIdA: sourceEntry._id, entryIdB: targetEntry._id });
+        toast.success('Sessions swapped');
+      } else {
+        await api.put(`/timetables/entries/${sourceEntry._id}`, {
+          day,
+          timeSlot: slotId,
+          faculty: sourceEntry.faculty._id,
+          classroom: sourceEntry.classroom._id,
+          subject: sourceEntry.subject._id,
+        });
+        toast.success('Session moved');
+      }
+      load();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setMoving(false);
     }
   };
 
@@ -203,6 +256,13 @@ export default function TimetableDetail() {
         </div>
       )}
 
+      {canManage && (
+        <div className="mb-3 flex items-center gap-2 text-xs text-slate-500">
+          <Move size={14} className="shrink-0" />
+          Drag a theory session to move it, or drop it onto another theory session to swap them. Lab/Practical blocks: click to edit.
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-card">
         <table className="w-full min-w-[900px] border-collapse text-sm">
           <thead>
@@ -232,19 +292,42 @@ export default function TimetableDetail() {
                   </td>
                   {DAYS.map((day) => {
                     const entry = gridMap.get(`${day}|${slot._id}`);
+                    const cellKey = `${day}|${slot._id}`;
+                    const isDropTarget = canManage && dragEntryId && dropTarget === cellKey;
+                    const isDragSource = entry && dragEntryId === entry._id;
                     return (
-                      <td key={day} className="p-1.5 align-top">
+                      <td
+                        key={day}
+                        className="p-1.5 align-top"
+                        onDragOver={(e) => {
+                          if (!canManage || !dragEntryId) return;
+                          e.preventDefault();
+                          if (dropTarget !== cellKey) setDropTarget(cellKey);
+                        }}
+                        onDragLeave={() => setDropTarget((t) => (t === cellKey ? null : t))}
+                        onDrop={handleDrop(day, slot._id)}
+                      >
                         {entry ? (
                           <button
+                            draggable={isDraggable(entry)}
+                            onDragStart={handleDragStart(entry)}
+                            onDragEnd={() => {
+                              setDragEntryId(null);
+                              setDropTarget(null);
+                            }}
                             onClick={() => canManage && openEdit(entry)}
-                            className={`w-full rounded-lg border p-2 text-left text-xs leading-tight ${TYPE_STYLE[entry.subject.type] || 'bg-slate-50 border-slate-200'} ${canManage ? 'hover:brightness-95' : ''}`}
+                            className={`w-full rounded-lg border p-2 text-left text-xs leading-tight transition ${TYPE_STYLE[entry.subject.type] || 'bg-slate-50 border-slate-200'} ${canManage ? 'hover:brightness-95' : ''} ${isDraggable(entry) ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragSource ? 'opacity-40' : ''} ${isDropTarget ? 'ring-2 ring-brand-500' : ''}`}
                           >
                             <p className="font-semibold">{entry.subject.code}</p>
                             <p className="truncate">{entry.faculty.name}</p>
                             <p className="truncate text-[11px] opacity-70">{entry.classroom.roomNumber}</p>
                           </button>
                         ) : (
-                          <div className="flex h-16 items-center justify-center rounded-lg border border-dashed border-slate-200 text-xs text-slate-300">—</div>
+                          <div
+                            className={`flex h-16 items-center justify-center rounded-lg border border-dashed text-xs transition ${isDropTarget ? 'border-brand-400 bg-brand-50 text-brand-500' : 'border-slate-200 text-slate-300'}`}
+                          >
+                            —
+                          </div>
                         )}
                       </td>
                     );

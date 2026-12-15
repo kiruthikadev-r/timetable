@@ -1,13 +1,15 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, CalendarCheck } from 'lucide-react';
+import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { handleError, useAuth } from '../context/AuthContext';
 import PageHeader from '../components/PageHeader';
 import Badge from '../components/Badge';
 import { TableSkeleton } from '../components/LoadingSkeleton';
 import EmptyState from '../components/EmptyState';
-import { Select, Field } from '../components/FormControls';
+import ConfirmDialog from '../components/ConfirmDialog';
+import { Select, Field, PrimaryButton } from '../components/FormControls';
 
 const STATUS_LABEL = { draft: 'Draft', pending_approval: 'Pending Approval', approved: 'Approved', published: 'Published', archived: 'Archived' };
 
@@ -19,6 +21,9 @@ export default function Timetables() {
   const [academicYear, setAcademicYear] = useState('');
   const [years, setYears] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [confirmGenerateAll, setConfirmGenerateAll] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const canManage = user?.role === 'superadmin' || user?.role === 'hod';
 
   const load = useCallback(() => {
     setLoading(true);
@@ -40,9 +45,45 @@ export default function Timetables() {
     api.get('/academic-years').then((res) => setYears(res.data.data)).catch(() => {});
   }, []);
 
+  const generateAll = async () => {
+    const targetYear = academicYear || years[0]?._id;
+    if (!targetYear) {
+      toast.error('Add an academic year first');
+      setConfirmGenerateAll(false);
+      return;
+    }
+    setGenerating(true);
+    try {
+      const body = { academicYear: targetYear };
+      if (user.role === 'superadmin') body.all = true;
+      else body.departmentId = user.department;
+      const res = await api.post('/timetables/generate', body);
+      const success = res.data.data.filter((r) => r.status === 'success').length;
+      const partial = res.data.data.filter((r) => r.status === 'partial').length;
+      const skipped = res.data.data.filter((r) => r.status === 'skipped').length;
+      toast.success(`Generated: ${success} clean, ${partial} with unresolved items, ${skipped} skipped`);
+      setConfirmGenerateAll(false);
+      load();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setGenerating(false);
+    }
+  };
+
   return (
     <div>
-      <PageHeader title="Timetables" description="All generated timetables and their current status" />
+      <PageHeader
+        title="Timetables"
+        description="All generated timetables and their current status"
+        action={
+          canManage && (
+            <PrimaryButton onClick={() => setConfirmGenerateAll(true)}>
+              <CalendarCheck size={16} /> Generate All
+            </PrimaryButton>
+          )
+        }
+      />
 
       <div className="mb-4 flex flex-wrap gap-3">
         <div className="w-48">
@@ -125,6 +166,21 @@ export default function Timetables() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmGenerateAll}
+        onClose={() => setConfirmGenerateAll(false)}
+        onConfirm={generateAll}
+        loading={generating}
+        danger={false}
+        title="Generate all timetables"
+        message={
+          user?.role === 'superadmin'
+            ? 'Run the generator for every class across all departments for the current academic year? Classes with an approved/published timetable are left untouched.'
+            : 'Run the generator for every class in your department for the current academic year? Classes with an approved/published timetable are left untouched.'
+        }
+        confirmLabel="Generate"
+      />
     </div>
   );
 }

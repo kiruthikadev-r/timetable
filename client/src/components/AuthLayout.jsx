@@ -1,0 +1,60 @@
+import { CalendarClock, CalendarCheck, Users, BarChart3 } from 'lucide-react';
+
+const FEATURES = [
+  { icon: CalendarCheck, text: 'Constraint-based timetable generation in seconds' },
+  { icon: Users, text: 'Role-based access for Admins, HODs and Faculty' },
+  { icon: BarChart3, text: 'Live workload, conflict and utilization reports' },
+];
+
+export default function AuthLayout({ children }) {
+  return (
+    <div className="flex min-h-screen w-full">
+      <div className="relative hidden w-1/2 flex-col justify-between overflow-hidden bg-gradient-to-br from-navy-950 via-navy-900 to-brand-900 p-12 text-white lg:flex">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-20"
+          style={{
+            backgroundImage: 'radial-gradient(circle at 20% 20%, white 1px, transparent 1px)',
+            backgroundSize: '28px 28px',
+          }}
+        />
+
+        <div className="relative z-10 flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 backdrop-blur">
+            <CalendarClock size={24} />
+          </div>
+          <span className="text-lg font-semibold">Smart College Timetable</span>
+        </div>
+
+        <div className="relative z-10">
+          <h2 className="max-w-md text-3xl font-semibold leading-tight">
+            Generate conflict-free timetables across every department, instantly.
+          </h2>
+          <div className="mt-10 space-y-5">
+            {FEATURES.map((f) => (
+              <div key={f.text} className="flex items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10">
+                  <f.icon size={18} />
+                </div>
+                <p className="text-sm text-slate-200">{f.text}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <p className="relative z-10 text-xs text-slate-400">© {new Date().getFullYear()} Smart College Timetable Management System</p>
+      </div>
+
+      <div className="flex w-full items-center justify-center bg-slate-50 px-6 py-12 lg:w-1/2">
+        <div className="w-full max-w-md">
+          <div className="mb-8 flex items-center gap-3 lg:hidden">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white">
+              <CalendarClock size={22} />
+            </div>
+            <span className="text-lg font-semibold text-slate-900">Smart College Timetable</span>
+          </div>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}

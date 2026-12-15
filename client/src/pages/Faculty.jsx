@@ -211,7 +211,7 @@ export default function Faculty() {
             <Field label="Specialization">
               <TextInput value={form.specialization} onChange={(e) => setForm({ ...form, specialization: e.target.value })} />
             </Field>
-            <Field label="Max Weekly Hours" required>
+            <Field label="Max Weekly Hours" required hint="Hard cap on total periods the generator will assign this faculty across the whole week">
               <TextInput
                 type="number"
                 min={1}
@@ -220,7 +220,7 @@ export default function Faculty() {
                 onChange={(e) => setForm({ ...form, maxWeeklyHours: Number(e.target.value) })}
               />
             </Field>
-            <Field label="Max Consecutive Periods" required>
+            <Field label="Max Consecutive Periods" required hint="Longest unbroken run of back-to-back periods allowed before a gap is required">
               <TextInput
                 type="number"
                 min={1}

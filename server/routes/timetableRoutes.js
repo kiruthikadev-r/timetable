@@ -15,6 +15,7 @@ router.post('/generate', authorize('superadmin', 'hod'), ctrl.generate);
 router.post('/:id/regenerate', authorize('superadmin', 'hod'), ctrl.regenerate);
 
 router.put('/entries/:entryId', authorize('superadmin', 'hod'), ctrl.updateEntry);
+router.post('/entries/swap', authorize('superadmin', 'hod'), ctrl.swapEntries);
 router.delete('/entries/:entryId', authorize('superadmin', 'hod'), ctrl.deleteEntry);
 
 router.post('/:id/submit', authorize('superadmin', 'hod'), ctrl.submitForApproval);

@@ -173,6 +173,83 @@ pattern `reportController.js`'s `activeTimetableIds()` already used elsewhere
 — this endpoint had just never been updated to match. Verified the fix also
 corrected the number on the *admin's* Faculty detail view (same endpoint).
 
+## Status as of usability pass (2026-11-25)
+
+User asked for a full-screen auth UI and a broad "make it easier to use" pass
+(picked: faster data entry, clearer guidance, better timetable workflow).
+
+**Auth redesign:** `AuthLayout.jsx` — full-screen split layout (branded navy
+panel + form), replacing the old small centered card on a mostly-empty dark
+background. Used by both Login and ForgotPassword.
+
+**Clearer guidance:**
+- `GettingStarted.jsx` — a dismissible setup checklist on the Dashboard
+  (role-aware: superadmin gets 8 steps including Classrooms/Time Slots/
+  Academic Years, HOD gets 4 scoped to their own department), auto-hides once
+  every step is done, persists a manual dismiss in localStorage.
+- Clearer inline hints on previously-confusing fields: Subjects' "Consecutive
+  Slots" (this is literally the question the user asked earlier this session
+  — hint now explains it inline instead of needing to ask), Faculty's "Max
+  Weekly Hours" / "Max Consecutive Periods".
+
+**Better timetable workflow:**
+- Real native-HTML5 drag-and-drop on the timetable grid (no new dependency):
+  drag a Theory session to an empty cell to move it, or onto another Theory
+  session to swap them. Lab/Practical multi-period blocks are deliberately
+  NOT draggable (dragging one half of a 2-period block would strand the
+  other half non-contiguously) — click-to-edit still works for those.
+- New backend endpoint `POST /api/timetables/entries/swap` for the
+  swap case, reusing the existing per-edit conflict validation.
+- "Generate All" button directly on the Timetables list (was previously only
+  reachable via the separate Generate Timetable page).
+
+**Faster data entry:**
+- "Duplicate as a new section" on Classes — clones another class's full
+  subject+faculty assignment list into the Add Class form (blank section),
+  verified end-to-end in the browser.
+
+### Three real bugs found and fixed while building the swap feature
+
+Building `swapEntries` surfaced genuine pre-existing conflict-detection bugs
+(not specific to the new feature) through actual testing, not code reading:
+
+1. **`conflictsForEntries` used `findOne()` without scoping to active
+   timetables at the query level.** After many regenerations, a faculty/day/
+   slot combo often has several matching `TimetableEntry` docs across
+   different timetable versions (most archived, maybe one still active).
+   `findOne()` returns an arbitrary match; if it happened to grab an archived
+   one, the code concluded "no conflict" even though a different active
+   entry at the same slot existed. Caught this by testing a swap that created
+   two real double-bookings (confirmed via `/api/reports/conflicts`) despite
+   passing validation. Fixed by first computing the active-timetable-ID set,
+   then scoping the match query to `timetable: { $in: activeIds }` —
+   eliminates the "lucky findOne" failure mode regardless of how many
+   archived duplicates exist. Affects `updateEntry` too, not just swap.
+2. **`updateEntry`'s same-class clash check was scoped to `class: entry.class`
+   instead of `timetable: entry.timetable`** — i.e. it checked across every
+   historical timetable version ever generated for that class (all the
+   archived ones too), not just the current instance being edited. This is
+   the opposite failure mode from bug #1: false-positive blocks on
+   legitimate edits. Fixed by scoping to `timetable: entry.timetable`.
+3. Neither bug was unique to the new swap endpoint — both live in shared
+   code paths (`conflictsForEntries`, `updateEntry`) that the original
+   click-to-edit modal has used since day one. They just hadn't been
+   triggered yet because the dataset wasn't messy enough until this
+   session's repeated test regenerations piled up enough archived duplicates.
+
+**Also cleaned up:** found and killed another orphaned duplicate `nodemon`
+process (second time this has happened on this project — see the pattern
+noted in "Next steps" below). A genuinely transient 500 during drag-and-drop
+testing was traced to this, not a real code bug (same exact request succeeded
+immediately after via a direct API call).
+
+**Playwright testing note:** synthetic HTML5 drag-and-drop testing must
+insert real delays between `dragstart`/`dragover`/`drop` dispatches — firing
+them synchronously back-to-back in one `page.evaluate()` call races ahead of
+React's state update/re-render, so the drop handler reads a stale (null)
+`dragEntryId` closure and silently no-ops. A real user's drag naturally has
+this gap; a scripted one doesn't unless you add it yourself.
+
 ## Next steps when resuming
 
 - Everything in the original spec is now implemented and verified except the

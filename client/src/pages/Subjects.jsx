@@ -194,7 +194,7 @@ export default function Subjects() {
                 <option value="Lab">Lab</option>
               </Select>
             </Field>
-            <Field label="Weekly Periods" required>
+            <Field label="Weekly Periods" required hint="Total periods per week this subject needs, across the whole week">
               <TextInput
                 type="number"
                 min={1}
@@ -204,7 +204,11 @@ export default function Subjects() {
                 onChange={(e) => setForm({ ...form, weeklyPeriods: Number(e.target.value) })}
               />
             </Field>
-            <Field label="Consecutive Slots" required hint="2+ for lab blocks">
+            <Field
+              label="Consecutive Slots"
+              required
+              hint={form.type === 'Theory' ? 'Keep at 1 for Theory — each period is scheduled separately' : 'Periods booked back-to-back as one block (e.g. 2 for a 2-hour lab session), not split across the day'}
+            >
               <TextInput
                 type="number"
                 min={1}

@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Pencil, Trash2, GraduationCap, Plus, X } from 'lucide-react';
+import { Pencil, Trash2, GraduationCap, Plus, X, Copy } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { handleError, useAuth } from '../context/AuthContext';
@@ -89,6 +89,24 @@ export default function Classes() {
     setModal({ mode: 'edit', id: c._id });
   };
 
+  // Clones another class's department/year/semester/subject-faculty setup as a
+  // head start for a new section (e.g. duplicating Section A into Section B)
+  // instead of re-picking every subject and faculty from scratch.
+  const openDuplicate = (c) => {
+    setForm({
+      department: c.department?._id || c.department,
+      academicYear: c.academicYear?._id || c.academicYear,
+      semester: c.semester,
+      programme: c.programme,
+      section: '',
+      strength: c.strength,
+      classTeacher: '',
+      subjects: c.subjects.map((s) => ({ subject: s.subject?._id || s.subject, faculty: s.faculty?._id || s.faculty })),
+    });
+    setModal({ mode: 'create' });
+    toast.success('Copied subjects and faculty — just set the section');
+  };
+
   const addSubjectRow = () => setForm((f) => ({ ...f, subjects: [...f.subjects, { subject: '', faculty: '' }] }));
   const removeSubjectRow = (idx) => setForm((f) => ({ ...f, subjects: f.subjects.filter((_, i) => i !== idx) }));
   const updateSubjectRow = (idx, key, value) =>
@@ -160,6 +178,9 @@ export default function Classes() {
                   <td className="px-5 py-3">{c.classTeacher?.name || '—'}</td>
                   <td className="px-5 py-3">{c.subjects?.length || 0}</td>
                   <td className="px-5 py-3 text-right">
+                    <IconButton onClick={() => openDuplicate(c)} title="Duplicate as a new section">
+                      <Copy size={16} />
+                    </IconButton>
                     <IconButton onClick={() => openEdit(c)}>
                       <Pencil size={16} />
                     </IconButton>
