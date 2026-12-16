@@ -81,7 +81,7 @@ export default function Dashboard() {
                     <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                     <Tooltip />
                     <Bar dataKey="total" name="Total classes" fill="#eb9ced" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="published" name="Published" fill="#5768d2" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="published" name="Published" fill="#9992E0" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               ) : (

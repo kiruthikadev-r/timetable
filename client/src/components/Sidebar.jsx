@@ -9,7 +9,7 @@ export default function Sidebar({ collapsed, onToggle }) {
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-black/10 bg-[#014C8F] text-white/80 transition-all duration-200 ${
+      className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-black/10 bg-gradient-to-b from-[#CA9AE4] via-[#9992E0] to-[#6a3797] text-white/80 transition-all duration-200 ${
         collapsed ? 'w-[72px]' : 'w-64'
       }`}
     >
@@ -25,7 +25,7 @@ export default function Sidebar({ collapsed, onToggle }) {
             to={to}
             className={({ isActive }) =>
               `mb-1 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                isActive ? 'bg-[#9992E0] text-white' : 'text-white/70 hover:bg-white/10 hover:text-white'
+                isActive ? 'bg-[#FF9DF0] text-white shadow-sm' : 'text-white/70 hover:bg-white/10 hover:text-white'
               }`
             }
             title={collapsed ? label : undefined}
