@@ -40,6 +40,7 @@ export default function Classes() {
   const [form, setForm] = useState(emptyForm(user?.department));
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(null);
+  const [programmeOptions, setProgrammeOptions] = useState([]);
   const debouncedSearch = useDebounce(search);
 
   const load = useCallback(() => {
@@ -61,7 +62,16 @@ export default function Classes() {
   useEffect(() => {
     api.get('/academic-years').then((res) => setYears(res.data.data)).catch(() => {});
     if (isSuperAdmin) api.get('/departments', { params: { limit: 100 } }).then((res) => setDepartments(res.data.data)).catch(() => {});
-  }, [isSuperAdmin]);
+    // Suggests existing programme names while typing so new classes stay
+    // consistent (e.g. "B.Sc Computer Science") instead of accumulating
+    // one-off casing/abbreviation variants like "cs" or "CSE".
+    const params = { limit: 1000 };
+    if (!isSuperAdmin) params.department = user?.department;
+    api
+      .get('/classes', { params })
+      .then((res) => setProgrammeOptions([...new Set(res.data.data.map((c) => c.programme))].sort()))
+      .catch(() => {});
+  }, [isSuperAdmin, user]);
 
   useEffect(() => {
     const dept = form.department;
@@ -222,8 +232,18 @@ export default function Classes() {
                 ))}
               </Select>
             </Field>
-            <Field label="Programme" required hint="e.g. B.Sc Computer Science">
-              <TextInput required value={form.programme} onChange={(e) => setForm({ ...form, programme: e.target.value })} />
+            <Field label="Programme" required hint="e.g. B.Sc Computer Science — pick an existing one where possible to keep naming consistent">
+              <TextInput
+                required
+                list="programme-options"
+                value={form.programme}
+                onChange={(e) => setForm({ ...form, programme: e.target.value })}
+              />
+              <datalist id="programme-options">
+                {programmeOptions.map((p) => (
+                  <option key={p} value={p} />
+                ))}
+              </datalist>
             </Field>
             <Field label="Section" required>
               <TextInput required value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value.toUpperCase() })} />

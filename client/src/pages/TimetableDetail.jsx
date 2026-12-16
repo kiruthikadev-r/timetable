@@ -11,7 +11,7 @@ import { Field, Select, PrimaryButton, SecondaryButton, Textarea } from '../comp
 import { GridSkeleton } from '../components/LoadingSkeleton';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const TYPE_STYLE = { Theory: 'bg-indigo-50 border-indigo-200 text-indigo-800', Practical: 'bg-orange-50 border-orange-200 text-orange-800', Lab: 'bg-orange-50 border-orange-200 text-orange-800' };
+const TYPE_STYLE = { Theory: 'bg-navy-50 border-navy-200 text-navy-800', Practical: 'bg-orange-50 border-orange-200 text-orange-800', Lab: 'bg-orange-50 border-orange-200 text-orange-800' };
 const STATUS_LABEL = { draft: 'Draft', pending_approval: 'Pending Approval', approved: 'Approved', published: 'Published', archived: 'Archived' };
 
 export default function TimetableDetail() {
@@ -189,7 +189,7 @@ export default function TimetableDetail() {
 
   return (
     <div>
-      <button onClick={() => navigate('/timetables')} className="mb-3 flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700">
+      <button onClick={() => navigate(-1)} className="mb-3 flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700">
         <ArrowLeft size={14} /> Back to timetables
       </button>
 

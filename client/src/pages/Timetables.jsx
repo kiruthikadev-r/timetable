@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarDays, CalendarCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
@@ -16,9 +16,19 @@ const STATUS_LABEL = { draft: 'Draft', pending_approval: 'Pending Approval', app
 export default function Timetables() {
   const { user } = useAuth();
   const [rows, setRows] = useState([]);
-  const [status, setStatus] = useState('');
-  const [semester, setSemester] = useState('');
-  const [academicYear, setAcademicYear] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const status = searchParams.get('status') || '';
+  const semester = searchParams.get('semester') || '';
+  const academicYear = searchParams.get('academicYear') || '';
+  const setFilter = (key) => (value) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setSearchParams(next, { replace: true });
+  };
+  const setStatus = setFilter('status');
+  const setSemester = setFilter('semester');
+  const setAcademicYear = setFilter('academicYear');
   const [years, setYears] = useState([]);
   const [loading, setLoading] = useState(true);
   const [confirmGenerateAll, setConfirmGenerateAll] = useState(false);
@@ -113,7 +123,7 @@ export default function Timetables() {
         <div className="w-56">
           <Field label="Status">
             <Select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">All</option>
+              <option value="">All (excl. Archived)</option>
               {Object.entries(STATUS_LABEL).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}

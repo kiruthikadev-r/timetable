@@ -74,37 +74,51 @@ const generate = asyncHandler(async (req, res) => {
       continue;
     }
 
-    const { entries, unresolved } = generateForClass(klass, ctx);
+    // One class with unexpected bad data (a dangling faculty/subject reference,
+    // a scheduling-engine edge case, etc.) must not take down the whole batch —
+    // classes already written to the DB in this loop stay written, so the report
+    // has to keep going and surface the failure per-class instead of throwing.
+    try {
+      const { entries, unresolved } = generateForClass(klass, ctx);
 
-    const timetable = await Timetable.create({
-      class: klass._id,
-      department: klass.department._id,
-      academicYear,
-      semester: klass.semester,
-      status: 'draft',
-      generatedBy: req.user._id,
-      unresolved,
-    });
+      const timetable = await Timetable.create({
+        class: klass._id,
+        department: klass.department._id,
+        academicYear,
+        semester: klass.semester,
+        status: 'draft',
+        generatedBy: req.user._id,
+        unresolved,
+      });
 
-    if (entries.length) {
-      await TimetableEntry.insertMany(
-        entries.map((e) => ({ ...e, timetable: timetable._id, class: klass._id, department: klass.department._id }))
-      );
+      if (entries.length) {
+        await TimetableEntry.insertMany(
+          entries.map((e) => ({ ...e, timetable: timetable._id, class: klass._id, department: klass.department._id }))
+        );
+      }
+
+      await logAction(req.user, `generated timetable for ${klass.displayName}`, 'Timetable', timetable._id, {
+        department: klass.department._id,
+        details: { entriesCreated: entries.length, unresolved: unresolved.length },
+      });
+
+      report.push({
+        classId: klass._id,
+        displayName: klass.displayName,
+        timetableId: timetable._id,
+        status: unresolved.length ? 'partial' : 'success',
+        entriesCreated: entries.length,
+        unresolved,
+      });
+    } catch (err) {
+      console.error(`Timetable generation failed for class ${klass._id} (${klass.displayName}):`, err);
+      report.push({
+        classId: klass._id,
+        displayName: klass.displayName,
+        status: 'failed',
+        reason: `Generation failed: ${err.message}`,
+      });
     }
-
-    await logAction(req.user, `generated timetable for ${klass.displayName}`, 'Timetable', timetable._id, {
-      department: klass.department._id,
-      details: { entriesCreated: entries.length, unresolved: unresolved.length },
-    });
-
-    report.push({
-      classId: klass._id,
-      displayName: klass.displayName,
-      timetableId: timetable._id,
-      status: unresolved.length ? 'partial' : 'success',
-      entriesCreated: entries.length,
-      unresolved,
-    });
   }
 
   res.json({ success: true, data: report });
@@ -149,7 +163,10 @@ const list = asyncHandler(async (req, res) => {
   const filter = {};
   if (req.query.department) filter.department = req.query.department;
   if (req.query.class) filter.class = req.query.class;
+  // Default to hiding archived versions so the list isn't dominated by old
+  // regeneration history — explicitly selecting "Archived" still shows them.
   if (req.query.status) filter.status = req.query.status;
+  else filter.status = { $ne: 'archived' };
   if (req.query.academicYear) filter.academicYear = req.query.academicYear;
   if (req.query.semester) filter.semester = Number(req.query.semester);
 

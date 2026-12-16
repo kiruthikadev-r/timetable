@@ -10,7 +10,7 @@ import Modal from '../components/Modal';
 import { Field, Textarea, PrimaryButton, SecondaryButton } from '../components/FormControls';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const TYPE_STYLE = { Theory: 'bg-indigo-50 border-indigo-200 text-indigo-800', Practical: 'bg-orange-50 border-orange-200 text-orange-800', Lab: 'bg-orange-50 border-orange-200 text-orange-800' };
+const TYPE_STYLE = { Theory: 'bg-navy-50 border-navy-200 text-navy-800', Practical: 'bg-orange-50 border-orange-200 text-orange-800', Lab: 'bg-orange-50 border-orange-200 text-orange-800' };
 
 export default function MyTimetable() {
   const { user } = useAuth();

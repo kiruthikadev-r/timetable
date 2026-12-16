@@ -80,8 +80,8 @@ export default function Dashboard() {
                     <XAxis dataKey="department" tick={{ fontSize: 12 }} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                     <Tooltip />
-                    <Bar dataKey="total" name="Total classes" fill="#b9c4f6" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="published" name="Published" fill="#4c64dc" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="total" name="Total classes" fill="#eb9ced" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="published" name="Published" fill="#5768d2" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               ) : (

@@ -1,33 +1,71 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarCheck, RefreshCw, CheckCircle2, AlertTriangle, MinusCircle } from 'lucide-react';
+import { CalendarCheck, RefreshCw, CheckCircle2, AlertTriangle, MinusCircle, XCircle, RotateCcw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { handleError, useAuth } from '../context/AuthContext';
 import PageHeader from '../components/PageHeader';
-import { Field, Select, PrimaryButton } from '../components/FormControls';
+import { Field, Select, PrimaryButton, SecondaryButton } from '../components/FormControls';
 import EmptyState from '../components/EmptyState';
 
-const ICONS = { success: CheckCircle2, partial: AlertTriangle, skipped: MinusCircle };
-const ICON_COLOR = { success: 'text-emerald-600', partial: 'text-amber-600', skipped: 'text-slate-400' };
+const ICONS = { success: CheckCircle2, partial: AlertTriangle, skipped: MinusCircle, failed: XCircle };
+const ICON_COLOR = { success: 'text-emerald-600', partial: 'text-amber-600', skipped: 'text-slate-400', failed: 'text-red-600' };
+
+// Keyed per-user so a shared browser never shows one account's last run to
+// another; this page's results/selection otherwise live only in component
+// state, which React throws away on navigate-away-and-back (e.g. View a
+// result -> Back from the detail page), so a run is persisted here across
+// that remount and restored on mount if present.
+const RUN_STORAGE_PREFIX = 'generate:lastRun:';
+
+const loadSavedRun = (userId) => {
+  if (!userId) return null;
+  try {
+    const raw = sessionStorage.getItem(RUN_STORAGE_PREFIX + userId);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+const saveRun = (userId, run) => {
+  if (!userId) return;
+  try {
+    sessionStorage.setItem(RUN_STORAGE_PREFIX + userId, JSON.stringify(run));
+  } catch {
+    // storage unavailable (quota, private mode) - losing the restore is non-fatal
+  }
+};
+
+const clearSavedRun = (userId) => {
+  if (!userId) return;
+  try {
+    sessionStorage.removeItem(RUN_STORAGE_PREFIX + userId);
+  } catch {
+    // ignore
+  }
+};
 
 export default function Generate() {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === 'superadmin';
+  const savedRun = loadSavedRun(user?.id);
   const [years, setYears] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [classes, setClasses] = useState([]);
-  const [scope, setScope] = useState('class');
-  const [academicYear, setAcademicYear] = useState('');
-  const [department, setDepartment] = useState(user?.department || '');
-  const [classId, setClassId] = useState('');
+  const [scope, setScope] = useState(savedRun?.scope || 'class');
+  const [academicYear, setAcademicYear] = useState(savedRun?.academicYear || '');
+  const [department, setDepartment] = useState(savedRun?.department ?? (user?.department || ''));
+  const [classId, setClassId] = useState(savedRun?.classId || '');
   const [loading, setLoading] = useState(false);
-  const [report, setReport] = useState(null);
+  const [report, setReport] = useState(savedRun?.report || null);
 
   useEffect(() => {
     api.get('/academic-years').then((res) => {
       setYears(res.data.data);
-      if (res.data.data[0]) setAcademicYear(res.data.data[0]._id);
+      // Only fall back to the first academic year when nothing (including a
+      // restored run) has already picked one.
+      setAcademicYear((prev) => prev || (res.data.data[0] && res.data.data[0]._id) || '');
     });
     if (isSuperAdmin) api.get('/departments', { params: { limit: 100 } }).then((res) => setDepartments(res.data.data));
   }, [isSuperAdmin]);
@@ -50,12 +88,21 @@ export default function Generate() {
       if (scope === 'all') body.all = true;
       const res = await api.post('/timetables/generate', body);
       setReport(res.data.data);
+      saveRun(user?.id, { scope, academicYear, department, classId, report: res.data.data });
       toast.success('Generation complete');
     } catch (err) {
       handleError(err);
     } finally {
       setLoading(false);
     }
+  };
+
+  const startNewGeneration = () => {
+    clearSavedRun(user?.id);
+    setReport(null);
+    setScope('class');
+    setDepartment(user?.department || '');
+    setClassId('');
   };
 
   return (
@@ -119,6 +166,12 @@ export default function Generate() {
             <EmptyState icon={RefreshCw} title="No generation run yet" message="Configure a scope on the left and run the generator to see results here." />
           ) : (
             <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-sm text-slate-500">Results from your last run — click View on a card, then come back here to pick another.</p>
+                <SecondaryButton onClick={startNewGeneration} className="shrink-0">
+                  <RotateCcw size={14} /> Start New Generation
+                </SecondaryButton>
+              </div>
               {report.map((r) => {
                 const Icon = ICONS[r.status] || CheckCircle2;
                 return (

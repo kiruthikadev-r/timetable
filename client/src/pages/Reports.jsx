@@ -166,7 +166,7 @@ function ReportBody({ tab, data }) {
             <XAxis dataKey="name" tick={{ fontSize: 11 }} interval={0} angle={-20} textAnchor="end" height={60} />
             <YAxis allowDecimals={false} />
             <Tooltip />
-            <Bar dataKey="periods" name="Periods/Week" fill="#4c64dc" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="periods" name="Periods/Week" fill="#5768d2" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>

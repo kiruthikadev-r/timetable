@@ -4,30 +4,36 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Full theme anchored on the 6 exact brand hexes (light pink -> dark
+        // navy): #FF9DF0, #EB9CED, #CA9AE4, #9992E0, #5768D2, #014C8F.
+        // `brand` spans the whole spectrum (buttons/links/badges/focus rings);
+        // `navy` reuses the same 6 hexes but weighted toward the dark end
+        // (sidebar/dark surfaces, which were already wired to navy-900/950).
         navy: {
-          50: '#f0f4fa',
-          100: '#dbe5f3',
-          200: '#b7cae7',
-          300: '#8fadd9',
-          400: '#5c87c4',
-          500: '#3a65a8',
-          600: '#2a4f8a',
-          700: '#213f6f',
-          800: '#1a2f53',
-          900: '#101d35',
-          950: '#0a1324',
+          50: '#d69ce5',
+          100: '#ca9ae4',
+          200: '#b296e2',
+          300: '#9992e0',
+          400: '#787dd9',
+          500: '#5768d2',
+          600: '#2c5ab1',
+          700: '#014c8f',
+          800: '#013d72',
+          900: '#012d55',
+          950: '#012547',
         },
         brand: {
-          50: '#eef1fd',
-          100: '#dde2fb',
-          200: '#b9c4f6',
-          300: '#94a5f1',
-          400: '#6f87ec',
-          500: '#4c64dc',
-          600: '#3c4fb5',
-          700: '#2f3e8e',
-          800: '#242f6b',
-          900: '#1a2250',
+          50: '#ff9ef2',
+          100: '#ff9df0',
+          200: '#eb9ced',
+          300: '#ca9ae4',
+          400: '#b296e2',
+          500: '#9992e0',
+          600: '#787dd9',
+          700: '#5768d2',
+          800: '#2c5ab1',
+          900: '#014c8f',
+          950: '#00457e',
         },
       },
       boxShadow: {

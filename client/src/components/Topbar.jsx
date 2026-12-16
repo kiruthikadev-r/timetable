@@ -41,7 +41,7 @@ export default function Topbar() {
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-slate-200 bg-white px-6">
+    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-[#EADCF3] bg-[#FBF2FB] px-6">
       <div className="text-sm text-slate-500">
         Welcome back, <span className="font-medium text-slate-800">{user?.name}</span>
       </div>
@@ -61,7 +61,7 @@ export default function Topbar() {
             onClick={() => setMenuOpen((o) => !o)}
             className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-100"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-navy-700 text-sm font-semibold text-white">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#014C8F] text-sm font-semibold text-white">
               {user?.name?.[0]?.toUpperCase()}
             </div>
             <div className="hidden text-left sm:block">
@@ -73,7 +73,7 @@ export default function Topbar() {
 
           {menuOpen && (
             <div
-              className="absolute right-0 mt-2 w-44 rounded-lg border border-slate-200 bg-white py-1 shadow-card"
+              className="absolute right-0 mt-2 w-44 rounded-lg border border-[#EADCF3] bg-[#FBF2FB] py-1 shadow-card"
               onMouseLeave={() => setMenuOpen(false)}
             >
               <button

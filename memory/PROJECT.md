@@ -264,3 +264,174 @@ this gap; a scripted one doesn't unless you add it yourself.
   same files — check `Get-CimInstance Win32_Process -Filter "Name='node.exe'"`
   for duplicate `nodemon.js server.js` entries and kill the one with no live
   child (not the one holding the port).
+
+## 2026-12-15 pass: back-button/filter-loss fix, Generate page re-run fix, /generate 500 investigation
+
+User-reported bug: "select a class in Timetables, View it, click Back — lands
+on a different page than the one I was on." Confirmed via code read: `Timetables.jsx`
+kept its Status/Semester/Academic Year filters in local `useState`, and
+`TimetableDetail.jsx`'s Back button did `navigate('/timetables')` (a push to a
+hardcoded unfiltered URL, not a history pop). Either the in-app Back button or
+the browser's own native Back button would reset the filters, which looked
+like "landing on another page."
+
+**Fix:** `Timetables.jsx` now keeps `status`/`semester`/`academicYear` in the
+URL via `useSearchParams` instead of local state; `TimetableDetail.jsx`'s Back
+button now does `navigate(-1)` (a true history pop) instead of pushing a fresh
+URL. Verified live both ways: filtered the list (`?status=draft`), opened a
+class, clicked the in-app Back button — URL and filtered rows restored
+exactly; separately re-tested with the browser's real Back button from a
+different detail page — same correct restoration.
+
+**Second, related bug (same root cause class, different page, found by the
+user after the first fix):** `Generate.jsx` (the `/generate` page) has the
+exact same ephemeral-state problem — its generation results list and the
+scope/department/class selection that produced it live only in `useState`.
+Repro: generate for "My Department" (5 result cards, each with a View link to
+`/timetables/:id`), click View on one card, click "Back to timetables" on the
+detail page (which correctly returns to `/generate` via the `navigate(-1)`
+fix above) — but the results list is gone, scope reset to "Single Class",
+exactly as if nothing had been generated. This couldn't be fixed with
+`useSearchParams` the same way (a whole generation report array isn't fit for
+a query string), so it's fixed with `sessionStorage` instead: the last run's
+`{scope, academicYear, department, classId, report}` is saved keyed as
+`generate:lastRun:<userId>` (keyed per-user so a shared browser never leaks
+one account's results to another) and restored on mount if present. Restoring
+has one trap to avoid: the academic-year-fetch effect used to unconditionally
+set `academicYear` to the first year in the list once it loaded, which would
+stomp a restored value — changed to `setAcademicYear((prev) => prev || ...)`
+so it only fills in a default when nothing (including a restore) already set
+it. Added an explicit "Start New Generation" button (clears both the
+sessionStorage entry and resets scope/department/class/report to defaults) as
+the sensible point to drop a stale run rather than keeping it forever.
+Verified live with the exact repro: generate → View one card → Back →
+confirmed the same results list (all 5 cards) was back, including the correct
+scope selection → clicked View on a *different* card from that list and
+confirmed it loaded correctly too. Also verified the saved run survives a full
+page reload (sessionStorage, not just in-memory React state), and that "Start
+New Generation" clears it back to the empty state even after a reload.
+
+**Investigated separately (user/coordinator-reported): a real 500 on
+`/generate` with Scope "My Department".** Exact repro given: log in as the CS
+HOD, Academic Year 2026-2027, Scope "My Department", Generate. Live-tested
+this exact sequence (and a second consecutive run right after) via Playwright
++ direct network inspection — both came back `200 OK` with a normal per-class
+report (including the two classes with genuinely unresolved sessions, "cs"
+and "CSE - Sem 1 - 3", which exercise both the bounded-backtracking and
+greedy-fallback code paths without throwing). Read the whole call chain
+(`timetableController.generate` → `resolveTargetClasses` → `loadSchedulingContext`
+→ `generateForClass`) end to end looking for a crash condition (e.g. a
+dangling `subjects.faculty`/`subjects.subject` reference causing a null
+dereference in `buildSessionList`/`generateForClass`) — found none currently
+in the data, and confirmed Faculty/Subject/Department/Class deletion all have
+existing in-use guards (`409` if referenced), so a dangling reference
+shouldn't normally be reachable through the UI at all.
+**No stale/duplicate `nodemon` process was found at investigation time either**
+(checked `Get-CimInstance Win32_Process` + `netstat` for port 5131 — exactly
+one listener, no orphan). This exact failure signature — a 500 that doesn't
+reproduce on an identical retry — already happened twice before on this
+project (see the drag-and-drop testing note above: "a genuinely transient 500
+... traced to [an orphaned nodemon process], not a real code bug"), so the
+most likely explanation is the same transient-infra class of issue, not an
+application logic bug reachable from today's data/code. Added a defensive
+hardening fix regardless: `generate()`'s per-class loop now wraps each
+class's work (`generateForClass` → `Timetable.create` → `TimetableEntry.insertMany`
+→ `logAction`) in its own try/catch and reports a `status: 'failed'` card for
+that one class instead of letting any single bad class take down the entire
+batch request (which, since the loop isn't transactional, would otherwise
+silently discard the report for classes already written to the DB earlier in
+the same loop). `Generate.jsx` now renders this new `failed` status with a red
+`XCircle` icon. If this 500 recurs, the next person debugging it should check
+for a duplicate/orphaned `nodemon` process first (see "Next steps" above)
+before assuming an application bug.
+
+## 2026-12-15: full re-theme to the pink→navy palette (supersedes the old blue/white theme)
+
+User supplied a new 6-color palette (light pink → dark navy) and said to
+remove the old blue/white look entirely and use these for the whole
+application: `#FF9DF0, #EB9CED, #CA9AE4, #9992E0, #5768D2, #014C8F`.
+
+**Scale construction:** `client/tailwind.config.js`'s existing `brand` and
+`navy` keys were rebuilt (values only — kept the same key names so ~20 files
+already using `brand-*`/`navy-*` classes didn't need touching) as full 50–950
+scales, linearly RGB-interpolated between the 6 exact hexes (anchored at
+100/200/300/500/700/900 for `brand`, a darker-weighted anchor set for `navy`
+since Sidebar/Topbar/ConfirmDialog/StatCard/NotFound already hardcode
+`navy-700`..`navy-950` for dark surfaces) so every one of the 6 given values
+is reachable at an exact shade step, not merely approximated.
+
+**Grepped the whole of `client/src` for anything that would still look blue
+after the config swap** (the earlier College Transport Platform re-theme's
+lesson: raw hex and non-brand Tailwind color names bypass `tailwind.config.js`
+entirely):
+- Raw hex Recharts colors: `Dashboard.jsx`'s department-status bar chart
+  (`#b9c4f6`/`#4c64dc`) and `Reports.jsx`'s faculty-workload bar chart
+  (`#4c64dc`) were hardcoded to the *old* brand scale's hex values — updated
+  to the new scale's equivalents (`#eb9ced`/`#5768d2`).
+- Hardcoded Tailwind `blue-*`/`indigo-*` classes bypassing the custom scales
+  entirely: `Badge.jsx`'s `approved` status chip (`bg-blue-100 text-blue-700`)
+  and `Theory` subject-type chip (`bg-indigo-100 text-indigo-700`), plus the
+  identical `TYPE_STYLE.Theory` constant duplicated in both `MyTimetable.jsx`
+  and `TimetableDetail.jsx` (`bg-indigo-50 border-indigo-200 text-indigo-800`,
+  used for Theory-type cells in the weekly grid). All four switched to
+  `brand-*`/`navy-*` equivalents (`approved` → `brand-100`/`brand-800`; all
+  three `Theory` usages → `navy-50|100`/`navy-200`/`navy-800`, deliberately
+  using the darker/cooler `navy` half of the same palette so Theory visually
+  reads as distinct from the `approved` status chip, which uses the lighter
+  `brand` half — both are built from the identical 6 hexes).
+- Left the semantic status colors alone (`emerald` for success/published,
+  `amber` for pending/warnings, `red` for destructive/danger, `orange` for
+  Practical/Lab cells, `slate` for neutral surfaces/text/borders) — these
+  aren't "the blue theme," they're universally-expected status colors, and
+  the prior College Transport Platform re-theme set the same precedent.
+- `AuthLayout.jsx`'s full-viewport hero panel already used
+  `from-navy-950 via-navy-900 to-brand-900` (from the earlier full-screen
+  fix), so it picked up the new palette automatically with no edit needed.
+
+**Verified live via Playwright screenshots** (not just code review) across
+Login (hero gradient + Sign-in button), Dashboard (sidebar active state, logo
+accent, stat tiles, bar chart), Timetables list (status badges, Generate All
+button), a Timetable detail grid (Theory-cell tinting vs Practical/Lab),
+Approvals (empty state + active sidebar item), Classes, and Reports (tab pills
++ bar chart) — zero console errors throughout, no blue/indigo remaining
+anywhere in the UI, consistent cohesive look across every page checked.
+
+### Follow-up correction, same day: the big chrome surfaces were still wrong
+
+User came back a third time with screenshots showing the sidebar still a
+near-black navy and the login page's left panel/right panel still plain dark
+navy / white — i.e. the pass above *technically* made all 6 hexes reachable
+in the scale, but `Sidebar.jsx` (`bg-navy-950`) and `AuthLayout.jsx`
+(`from-navy-950 via-navy-900 to-brand-900`, right side `bg-slate-50`) were
+actually using `navy-900`/`navy-950` (`#012d55`/`#012547`) — **interpolated
+shades darker than the darkest given color, not one of the 6 real hexes at
+all** — for exactly the large surfaces the user was looking at (sidebar,
+navbar, auth page), plus `Topbar.jsx` was still literally `bg-white` with
+`border-slate-200`/`text-slate-*`. The scale being "technically correct" did
+not make the actually-rendered chrome correct — lesson: when a user names
+specific UI regions ("sidebar, authentication page, navbar") and says a color
+swap didn't take, check the exact classes those specific components use
+pixel-by-pixel against the real browser render, not just that the Tailwind
+config contains the right hex values somewhere in its scale.
+
+**Fix:** switched those three components to the literal hex values directly
+(`bg-[#014C8F]`, `bg-gradient-to-br from-[#FF9DF0] via-[#9992E0] to-[#014C8F]`,
+etc.) instead of relying on interpolated `navy-900`/`navy-950`/`slate-*`
+classes, so there's no ambiguity:
+- `Sidebar.jsx`: `bg-[#014C8F]` (was `bg-navy-950`), nav items/borders/hover
+  switched from `slate-*`/`white` tints to `white/70`–`white/80` opacity on
+  the new dark-blue surface, active item `bg-[#9992E0]`.
+- `AuthLayout.jsx`: hero panel is now a literal `from-[#FF9DF0] via-[#9992E0]
+  to-[#014C8F]` gradient (reproducing the user's own reference-image gradient
+  almost exactly), form-side panel changed from `bg-slate-50` to a pale
+  tinted `bg-[#FBF2FB]` (no plain white/slate surface left on the auth page).
+- `Topbar.jsx`: `bg-white` → `bg-[#FBF2FB]`, borders/account-menu panel to
+  match, avatar circle to literal `bg-[#014C8F]`.
+
+Verified live via Playwright screenshots on Login and Dashboard+Timetables
+(post-login) — sidebar and navbar now visibly match the user's reference
+palette image, zero console errors. Didn't touch the main content-area
+background (page body behind cards) or body text colors (`slate-900/500` for
+headings/labels) — the user's explicit scope was "sidebar, authentication
+page, navbar," and those still read as ordinary dark-on-light body text, not
+"blue/white theme," so left as-is pending any further complaint.

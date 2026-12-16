@@ -9,7 +9,7 @@ const FEATURES = [
 export default function AuthLayout({ children }) {
   return (
     <div className="flex min-h-screen w-full">
-      <div className="relative hidden w-1/2 flex-col justify-between overflow-hidden bg-gradient-to-br from-navy-950 via-navy-900 to-brand-900 p-12 text-white lg:flex">
+      <div className="relative hidden w-1/2 flex-col justify-between overflow-hidden bg-gradient-to-br from-[#FF9DF0] via-[#9992E0] to-[#014C8F] p-12 text-white lg:flex">
         <div
           className="pointer-events-none absolute inset-0 opacity-20"
           style={{
@@ -35,22 +35,22 @@ export default function AuthLayout({ children }) {
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10">
                   <f.icon size={18} />
                 </div>
-                <p className="text-sm text-slate-200">{f.text}</p>
+                <p className="text-sm text-white/80">{f.text}</p>
               </div>
             ))}
           </div>
         </div>
 
-        <p className="relative z-10 text-xs text-slate-400">© {new Date().getFullYear()} Smart College Timetable Management System</p>
+        <p className="relative z-10 text-xs text-white/60">© {new Date().getFullYear()} Smart College Timetable Management System</p>
       </div>
 
-      <div className="flex w-full items-center justify-center bg-slate-50 px-6 py-12 lg:w-1/2">
+      <div className="flex w-full items-center justify-center bg-[#FBF2FB] px-6 py-12 lg:w-1/2">
         <div className="w-full max-w-md">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#014C8F] text-white">
               <CalendarClock size={22} />
             </div>
-            <span className="text-lg font-semibold text-slate-900">Smart College Timetable</span>
+            <span className="text-lg font-semibold text-[#2c1a3d]">Smart College Timetable</span>
           </div>
           {children}
         </div>
